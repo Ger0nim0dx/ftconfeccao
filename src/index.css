@@ -1,0 +1,412 @@
+@import "tailwindcss";
+
+:root {
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+
+  color: #1f2937;
+  background: #f3f6f4;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* =========================================================
+   COMPONENTES GERAIS
+   ========================================================= */
+
+.card {
+  @apply rounded-2xl border border-emerald-100 bg-white shadow-sm;
+}
+
+.field {
+  @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 font-semibold text-white transition hover:bg-emerald-800;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-700 transition hover:bg-slate-50;
+}
+
+.btn-danger {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2 font-semibold text-red-700 transition hover:bg-red-50;
+}
+
+.icon-danger {
+  @apply rounded-lg p-2 text-red-600 transition hover:bg-red-50;
+}
+
+.section-title {
+  @apply text-lg font-bold text-emerald-950;
+}
+
+/* =========================================================
+   TABELAS DA APLICAÇÃO
+   ========================================================= */
+
+.table-wrap {
+  @apply overflow-x-auto rounded-2xl border border-slate-200 bg-white;
+}
+
+table {
+  @apply min-w-full border-collapse;
+}
+
+th {
+  @apply bg-emerald-800 px-3 py-3 text-left text-xs font-bold uppercase tracking-wide text-white;
+}
+
+td {
+  @apply border-t border-slate-100 px-3 py-3 text-sm;
+}
+
+/* =========================================================
+   CARTÕES DE RESUMO
+   ========================================================= */
+
+.summary-card {
+  @apply rounded-2xl border border-emerald-100 bg-emerald-50 p-5;
+}
+
+.summary-card p {
+  @apply text-sm text-slate-500;
+}
+
+.summary-card strong {
+  @apply mt-1 block text-2xl text-emerald-950;
+}
+
+/* =========================================================
+   ESCOLHAS DE DIETAS E TEXTURAS
+   ========================================================= */
+
+.choice-chip {
+  @apply cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition;
+}
+
+.choice-chip-active {
+  @apply border-emerald-700 bg-emerald-700 text-white;
+}
+
+/* =========================================================
+   FICHA DE IMPRESSÃO — VISUALIZAÇÃO NO ECRÃ
+   ========================================================= */
+
+.print-sheet {
+  @apply mx-auto max-w-5xl rounded-2xl border border-slate-200 bg-white p-8 text-slate-900 shadow-sm;
+}
+
+/*
+  Classes mantidas para compatibilidade com a versão
+  anterior da página de impressão.
+*/
+
+.print-header {
+  @apply flex items-start justify-between gap-6 border-b-2 border-emerald-800 pb-5;
+}
+
+.print-header h2 {
+  @apply text-2xl font-bold text-emerald-950;
+}
+
+.eyebrow {
+  @apply text-xs font-bold uppercase tracking-widest text-emerald-700;
+}
+
+.print-code {
+  @apply min-w-28 rounded-xl bg-emerald-50 p-3 text-center;
+}
+
+.print-code span,
+.print-grid span,
+.print-totals span {
+  @apply block text-xs uppercase tracking-wide text-slate-500;
+}
+
+.print-grid {
+  @apply my-5 grid grid-cols-2 gap-3 md:grid-cols-4;
+}
+
+.print-grid div {
+  @apply rounded-xl bg-slate-50 p-3;
+}
+
+.print-grid strong {
+  @apply mt-1 block;
+}
+
+.print-sheet h3 {
+  @apply mb-2 mt-6 font-bold text-emerald-950;
+}
+
+.print-table {
+  @apply w-full border-collapse;
+}
+
+.print-table th {
+  @apply bg-emerald-800 px-2 py-2 text-left text-xs text-white;
+}
+
+.print-table td {
+  @apply border border-slate-200 px-2 py-2 text-sm;
+}
+
+.print-totals {
+  @apply mt-4 flex justify-end gap-3;
+}
+
+.print-totals div {
+  @apply min-w-40 rounded-xl bg-emerald-50 p-3;
+}
+
+.print-two {
+  @apply grid gap-6 md:grid-cols-2;
+}
+
+.print-signatures {
+  @apply mt-10 grid gap-6 border-t border-slate-300 pt-8 text-sm md:grid-cols-3;
+}
+
+/* =========================================================
+   CONFIGURAÇÃO DA PÁGINA A4
+   ========================================================= */
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+/* =========================================================
+   IMPRESSÃO
+   ========================================================= */
+
+@media print {
+  html,
+  body {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+
+  /*
+    Esconde apenas os elementos identificados para
+    não serem impressos.
+  */
+
+  .no-print {
+    display: none !important;
+  }
+
+  body > aside,
+  #root > aside {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  /*
+    Remove margens, contornos e sombras da folha
+    apresentada no ecrã.
+  */
+
+  .print-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+
+  /*
+    Mantém o cabeçalho institucional junto da grelha
+    inicial com doses, peso e tempos.
+  */
+
+  .print-sheet > header {
+    display: block !important;
+    break-inside: avoid-page !important;
+    break-after: avoid-page !important;
+    page-break-inside: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .print-sheet > header + section {
+    break-before: avoid-page !important;
+    page-break-before: avoid !important;
+  }
+
+  /*
+    Evita cortes dentro das linhas e das partes
+    estruturais da tabela.
+  */
+
+  .print-sheet table,
+  .print-sheet thead,
+  .print-sheet tbody,
+  .print-sheet tfoot,
+  .print-sheet tr {
+    break-inside: avoid-page !important;
+    page-break-inside: avoid !important;
+  }
+
+  /*
+    Repete o cabeçalho da tabela quando esta se
+    prolonga por mais de uma página.
+  */
+
+  .print-sheet thead {
+    display: table-header-group;
+  }
+
+  .print-sheet tfoot {
+    display: table-footer-group;
+  }
+
+  .print-sheet table {
+    width: 100% !important;
+  }
+
+  /*
+    As secções comuns podem ser divididas naturalmente.
+  */
+
+  .print-sheet section {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  /*
+    Evita separar os títulos do conteúdo seguinte.
+  */
+
+  .print-sheet h1,
+  .print-sheet h2,
+  .print-sheet h3 {
+    break-after: avoid-page !important;
+    page-break-after: avoid !important;
+  }
+
+  .print-sheet h1 + *,
+  .print-sheet h2 + *,
+  .print-sheet h3 + * {
+    break-before: avoid-page !important;
+    page-break-before: avoid !important;
+  }
+
+  /*
+    Mantém as caixas de adequação alimentar e
+    observações juntas.
+  */
+
+  .print-adequation-section,
+  .print-observations-section {
+    break-inside: avoid-page !important;
+    page-break-inside: avoid !important;
+  }
+
+  /*
+    Impede que o título do modo de preparação fique
+    numa página e o respetivo conteúdo noutra.
+
+    Quando não houver espaço suficiente, a secção
+    completa passa para a página seguinte.
+  */
+
+  .print-preparation-section {
+    break-inside: avoid-page !important;
+    page-break-inside: avoid !important;
+    break-before: auto;
+    page-break-before: auto;
+  }
+
+  .print-preparation-section > h2 {
+    break-after: avoid-page !important;
+    page-break-after: avoid !important;
+  }
+
+  .print-preparation-section > h2 + div {
+    break-before: avoid-page !important;
+    page-break-before: avoid !important;
+  }
+
+  .print-preparation-step {
+    break-inside: avoid-page !important;
+    page-break-inside: avoid !important;
+  }
+
+  /*
+    Mantém o rodapé e as assinaturas juntos.
+  */
+
+  .print-sheet footer {
+    break-inside: avoid-page !important;
+    page-break-inside: avoid !important;
+    break-before: avoid-page !important;
+    page-break-before: avoid !important;
+  }
+
+  /*
+    Compatibilidade com a tabela antiga.
+  */
+
+  .print-table th,
+  .print-table td {
+    padding: 5px;
+    font-size: 10px;
+  }
+
+  .print-header h2 {
+    font-size: 20px;
+  }
+
+  /*
+    Preserva fundos, linhas e cores ao imprimir
+    ou guardar em PDF.
+  */
+
+  .print-sheet,
+  .print-sheet * {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+}
