@@ -12,6 +12,7 @@ import {
   fetchCloudRecipes,
   saveAllCloudRecipes,
 } from '../lib/recipeCloud'
+import defaultIngredients from '../data/defaultIngredients'
 
 const STORAGE_KEYS = {
   ingredients: 'ipss-ingredients',
@@ -20,48 +21,93 @@ const STORAGE_KEYS = {
   production: 'ipss-production',
 }
 
-const seedIngredients = [
-  {
-    id: crypto.randomUUID(),
-    name: 'Batata',
-    category: 'Hortícolas',
+function normalizeIngredientName(value = '') {
+  return value
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+}
+
+function prepareDefaultIngredients() {
+  return defaultIngredients.map((ingredient) => ({
+    subcategory: '',
     unit: 'kg',
-    unitPrice: 1.2,
-    correctionFactor: 1.18,
-  },
-  {
-    id: crypto.randomUUID(),
-    name: 'Cenoura',
-    category: 'Hortícolas',
-    unit: 'kg',
-    unitPrice: 1.3,
-    correctionFactor: 1.12,
-  },
-  {
-    id: crypto.randomUUID(),
-    name: 'Cebola',
-    category: 'Hortícolas',
-    unit: 'kg',
-    unitPrice: 1.1,
-    correctionFactor: 1.1,
-  },
-  {
-    id: crypto.randomUUID(),
-    name: 'Pescada',
-    category: 'Peixe',
-    unit: 'kg',
-    unitPrice: 7.2,
-    correctionFactor: 1.15,
-  },
-  {
-    id: crypto.randomUUID(),
-    name: 'Azeite',
-    category: 'Gorduras',
-    unit: 'L',
-    unitPrice: 7.5,
     correctionFactor: 1,
-  },
-]
+    unitPrice: 0,
+    vat: 6,
+    supplier: '',
+    favorite: false,
+    active: true,
+    notes: '',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    ...ingredient,
+    system: true,
+  }))
+}
+
+function mergeIngredientDatabase(initialIngredients, savedIngredients) {
+  if (!Array.isArray(savedIngredients)) {
+    return initialIngredients
+  }
+
+  const savedByName = new Map(
+    savedIngredients.map((ingredient) => [
+      normalizeIngredientName(ingredient.name),
+      ingredient,
+    ]),
+  )
+
+  const defaultNames = new Set(
+    initialIngredients.map((ingredient) =>
+      normalizeIngredientName(ingredient.name),
+    ),
+  )
+
+  const mergedDefaults = initialIngredients.map((ingredient) => {
+    const savedIngredient = savedByName.get(
+      normalizeIngredientName(ingredient.name),
+    )
+
+    if (!savedIngredient) {
+      return ingredient
+    }
+
+    return {
+      ...ingredient,
+      ...savedIngredient,
+      id: savedIngredient.id || ingredient.id,
+      system: true,
+      active: savedIngredient.active !== false,
+    }
+  })
+
+  const customIngredients = savedIngredients
+    .filter(
+      (ingredient) =>
+        !defaultNames.has(normalizeIngredientName(ingredient.name)),
+    )
+    .map((ingredient) => ({
+      subcategory: '',
+      unit: 'kg',
+      correctionFactor: 1,
+      unitPrice: 0,
+      vat: 6,
+      supplier: '',
+      favorite: false,
+      active: true,
+      notes: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      ...ingredient,
+      system: false,
+    }))
+
+  return [...mergedDefaults, ...customIngredients]
+}
+
 
 const defaultValences = [
   {
@@ -128,7 +174,7 @@ const sampleRecipe = {
       id: crypto.randomUUID(),
       name: 'Pescada',
       unit: 'kg',
-      capitation: 0.12,
+      quantity: 0.12,
       correctionFactor: 1.15,
       unitPrice: 7.2,
     },
@@ -136,7 +182,7 @@ const sampleRecipe = {
       id: crypto.randomUUID(),
       name: 'Batata',
       unit: 'kg',
-      capitation: 0.15,
+      quantity: 0.15,
       correctionFactor: 1.18,
       unitPrice: 1.2,
     },
@@ -144,7 +190,7 @@ const sampleRecipe = {
       id: crypto.randomUUID(),
       name: 'Cenoura',
       unit: 'kg',
-      capitation: 0.06,
+      quantity: 0.06,
       correctionFactor: 1.12,
       unitPrice: 1.3,
     },
@@ -152,7 +198,7 @@ const sampleRecipe = {
       id: crypto.randomUUID(),
       name: 'Azeite',
       unit: 'L',
-      capitation: 0.008,
+      quantity: 0.008,
       correctionFactor: 1,
       unitPrice: 7.5,
     },
@@ -163,12 +209,20 @@ const sampleRecipe = {
 
 const AppContext = createContext(null)
 
-function usePersistedState(key, initialValue) {
+function usePersistedState(key, initialValue, mergeSavedValue) {
   const [state, setState] = useState(() => {
     try {
       const saved = localStorage.getItem(key)
 
-      return saved ? JSON.parse(saved) : initialValue
+      if (!saved) {
+        return initialValue
+      }
+
+      const parsedSavedValue = JSON.parse(saved)
+
+      return typeof mergeSavedValue === 'function'
+        ? mergeSavedValue(initialValue, parsedSavedValue)
+        : parsedSavedValue
     } catch (error) {
       console.error(
         `Não foi possível ler os dados guardados em ${key}:`,
@@ -224,7 +278,8 @@ function validateBackupData(data) {
 export function AppProvider({ children }) {
   const [ingredients, setIngredients] = usePersistedState(
     STORAGE_KEYS.ingredients,
-    seedIngredients,
+    prepareDefaultIngredients(),
+    mergeIngredientDatabase,
   )
 
   const [recipes, setRecipes] = usePersistedState(
@@ -389,6 +444,34 @@ export function AppProvider({ children }) {
     }
   }
 
+  function restoreDefaultIngredients({
+    preserveCustomIngredients = true,
+  } = {}) {
+    const freshDefaults = prepareDefaultIngredients()
+
+    if (!preserveCustomIngredients) {
+      setIngredients(freshDefaults)
+      return {
+        restored: freshDefaults.length,
+        preserved: 0,
+      }
+    }
+
+    const customIngredients = ingredients
+      .filter((ingredient) => ingredient.system !== true)
+      .map((ingredient) => ({
+        ...ingredient,
+        system: false,
+      }))
+
+    setIngredients([...freshDefaults, ...customIngredients])
+
+    return {
+      restored: freshDefaults.length,
+      preserved: customIngredients.length,
+    }
+  }
+
   function exportData() {
     const backup = {
       application: 'FTConfeção',
@@ -484,6 +567,7 @@ export function AppProvider({ children }) {
       setProduction,
       exportData,
       importData,
+      restoreDefaultIngredients,
       cloudStatus,
       cloudError,
       refreshRecipesFromCloud,

@@ -62,7 +62,25 @@ const diets = [
   'Sem lactose',
 ]
 
-const units = ['kg', 'g', 'L', 'ml', 'un']
+const units = [
+  'kg',
+  'g',
+  'mg',
+  'L',
+  'ml',
+  'un',
+  'embalagem',
+  'lata',
+  'frasco',
+  'pacote',
+  'dente',
+  'folha',
+  'ramo',
+  'pitada',
+  'colher de chá',
+  'colher de sopa',
+  'chávena',
+]
 
 function toNumber(value) {
   if (value === '') return ''
@@ -168,7 +186,8 @@ export default function RecipeEditor() {
         ingredientId: '',
         name: '',
         unit: 'kg',
-        capitation: 0,
+        quantity: 0,
+        isQuantityAsNeeded: false,
         correctionFactor: 1,
         unitPrice: 0,
       },
@@ -196,7 +215,8 @@ export default function RecipeEditor() {
         ingredientId: baseIngredient.id,
         name: baseIngredient.name,
         unit: baseIngredient.unit || 'kg',
-        capitation: 0,
+        quantity: 0,
+        isQuantityAsNeeded: false,
         correctionFactor:
           Number(baseIngredient.correctionFactor) || 1,
         unitPrice:
@@ -255,6 +275,21 @@ export default function RecipeEditor() {
     updateRecipe('ingredients', updatedIngredients)
   }
 
+  function toggleQuantityAsNeeded(lineId) {
+    const updatedIngredients = recipeIngredients.map(
+      (ingredient) =>
+        ingredient.id === lineId
+          ? {
+              ...ingredient,
+              isQuantityAsNeeded:
+                !ingredient.isQuantityAsNeeded,
+            }
+          : ingredient,
+    )
+
+    updateRecipe('ingredients', updatedIngredients)
+  }
+
   function removeIngredient(lineId) {
     const ingredient = recipeIngredients.find(
       (item) => item.id === lineId,
@@ -299,7 +334,11 @@ export default function RecipeEditor() {
     recipeIngredients.filter(
       (ingredient) =>
         ingredient.name &&
-        Number(ingredient.capitation) > 0,
+        (ingredient.isQuantityAsNeeded ||
+          Number(
+            ingredient.quantity ??
+              ingredient.capitation,
+          ) > 0),
     ).length
 
   return (
@@ -646,7 +685,7 @@ export default function RecipeEditor() {
                   {recipeIngredients.length === 1
                     ? 'ingrediente'
                     : 'ingredientes'}{' '}
-                  na ficha.
+                  na ficha. As quantidades correspondem ao total da receita.
                 </p>
               </div>
 
@@ -666,9 +705,12 @@ export default function RecipeEditor() {
                   <tr>
                     <th>Ingrediente</th>
                     <th>Un.</th>
-                    <th>Capitação/dose</th>
+                    <th>Quantidade</th>
+                    <th>q.b.</th>
                     <th>Qtd. líquida</th>
-                    <th>FC</th>
+                    <th title="Fator de correção: quantidade bruta = quantidade líquida × FC">
+                      FC
+                    </th>
                     <th>Qtd. bruta</th>
                     <th>Preço</th>
                     <th>Custo</th>
@@ -680,10 +722,7 @@ export default function RecipeEditor() {
                   {recipeIngredients.map(
                     (ingredient) => {
                       const calculation =
-                        ingredientTotals(
-                          ingredient,
-                          recipe.doses,
-                        )
+                        ingredientTotals(ingredient)
 
                       const existsInBase =
                         !ingredient.name ||
@@ -750,14 +789,18 @@ export default function RecipeEditor() {
                               type="number"
                               min="0"
                               step="0.001"
+                              disabled={
+                                ingredient.isQuantityAsNeeded
+                              }
                               value={
+                                ingredient.quantity ??
                                 ingredient.capitation ??
                                 ''
                               }
                               onChange={(event) =>
                                 updateIngredient(
                                   ingredient.id,
-                                  'capitation',
+                                  'quantity',
                                   toNumber(
                                     event.target.value,
                                   ),
@@ -766,10 +809,34 @@ export default function RecipeEditor() {
                             />
                           </td>
 
+                          <td className="text-center">
+                            <label className="inline-flex cursor-pointer items-center justify-center">
+                              <input
+                                type="checkbox"
+                                className="h-5 w-5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                                checked={
+                                  ingredient.isQuantityAsNeeded ===
+                                  true
+                                }
+                                onChange={() =>
+                                  toggleQuantityAsNeeded(
+                                    ingredient.id,
+                                  )
+                                }
+                                aria-label={`Marcar ${
+                                  ingredient.name ||
+                                  'ingrediente'
+                                } como quantidade quanto baste`}
+                              />
+                            </label>
+                          </td>
+
                           <td className="whitespace-nowrap font-semibold">
-                            {calculation.liquidQuantity.toFixed(
-                              3,
-                            )}
+                            {ingredient.isQuantityAsNeeded
+                              ? 'q.b.'
+                              : calculation.liquidQuantity.toFixed(
+                                  3,
+                                )}
                           </td>
 
                           <td>
@@ -778,6 +845,9 @@ export default function RecipeEditor() {
                               type="number"
                               min="0"
                               step="0.01"
+                              disabled={
+                                ingredient.isQuantityAsNeeded
+                              }
                               value={
                                 ingredient.correctionFactor ??
                                 ''
@@ -795,9 +865,11 @@ export default function RecipeEditor() {
                           </td>
 
                           <td className="whitespace-nowrap font-semibold">
-                            {calculation.grossQuantity.toFixed(
-                              3,
-                            )}
+                            {ingredient.isQuantityAsNeeded
+                              ? '—'
+                              : calculation.grossQuantity.toFixed(
+                                  3,
+                                )}
                           </td>
 
                           <td>
@@ -806,6 +878,9 @@ export default function RecipeEditor() {
                               type="number"
                               min="0"
                               step="0.01"
+                              disabled={
+                                ingredient.isQuantityAsNeeded
+                              }
                               value={
                                 ingredient.unitPrice ??
                                 ''
@@ -823,7 +898,9 @@ export default function RecipeEditor() {
                           </td>
 
                           <td className="whitespace-nowrap font-bold">
-                            {euro(calculation.cost)}
+                            {ingredient.isQuantityAsNeeded
+                              ? '—'
+                              : euro(calculation.cost)}
                           </td>
 
                           <td>
@@ -848,7 +925,7 @@ export default function RecipeEditor() {
                   {recipeIngredients.length === 0 && (
                     <tr>
                       <td
-                        colSpan="9"
+                        colSpan="10"
                         className="py-10 text-center text-slate-500"
                       >
                         Adicione o primeiro ingrediente
