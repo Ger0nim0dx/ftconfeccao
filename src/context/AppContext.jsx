@@ -1,10 +1,17 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
+import {
+  deleteCloudRecipe,
+  fetchCloudRecipes,
+  saveAllCloudRecipes,
+} from '../lib/recipeCloud'
 
 const STORAGE_KEYS = {
   ingredients: 'ipss-ingredients',
@@ -106,6 +113,7 @@ const sampleRecipe = {
   code: 'PR-001',
   name: 'Pescada cozida com batata e legumes',
   category: 'Prato principal',
+  valence: 'Várias valências',
   doses: 50,
   weightPerDose: 350,
   preparationTime: 25,
@@ -114,6 +122,7 @@ const sampleRecipe = {
   texture: 'Normal',
   method:
     'Preparar e higienizar os ingredientes. Cozer a pescada e os hortícolas separadamente. Empratar segundo as capitações definidas e verificar a temperatura de serviço.',
+  observations: '',
   ingredients: [
     {
       id: crypto.randomUUID(),
@@ -148,6 +157,8 @@ const sampleRecipe = {
       unitPrice: 7.5,
     },
   ],
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
 }
 
 const AppContext = createContext(null)
@@ -183,9 +194,7 @@ function usePersistedState(key, initialValue) {
 }
 
 function createBackupFilename() {
-  const currentDate = new Date()
-    .toISOString()
-    .slice(0, 10)
+  const currentDate = new Date().toISOString().slice(0, 10)
 
   return `FTConfeção_Backup_${currentDate}.json`
 }
@@ -213,33 +222,177 @@ function validateBackupData(data) {
 }
 
 export function AppProvider({ children }) {
-  const [ingredients, setIngredients] =
-    usePersistedState(
-      STORAGE_KEYS.ingredients,
-      seedIngredients,
-    )
+  const [ingredients, setIngredients] = usePersistedState(
+    STORAGE_KEYS.ingredients,
+    seedIngredients,
+  )
 
   const [recipes, setRecipes] = usePersistedState(
     STORAGE_KEYS.recipes,
     [sampleRecipe],
   )
 
-  const [valences, setValences] =
-    usePersistedState(
-      STORAGE_KEYS.valences,
-      defaultValences,
+  const [valences, setValences] = usePersistedState(
+    STORAGE_KEYS.valences,
+    defaultValences,
+  )
+
+  const [production, setProduction] = usePersistedState(
+    STORAGE_KEYS.production,
+    [],
+  )
+
+  const [cloudStatus, setCloudStatus] = useState('loading')
+  const [cloudError, setCloudError] = useState('')
+
+  const cloudInitializedRef = useRef(false)
+  const cloudReadyRef = useRef(false)
+  const previousRecipesRef = useRef(recipes)
+  const skipNextCloudSyncRef = useRef(false)
+  const syncTimerRef = useRef(null)
+
+  const loadRecipesFromCloud = useCallback(async () => {
+    setCloudStatus('loading')
+    setCloudError('')
+
+    try {
+      const cloudRecipes = await fetchCloudRecipes()
+
+      if (cloudRecipes.length > 0) {
+        skipNextCloudSyncRef.current = true
+        previousRecipesRef.current = cloudRecipes
+        setRecipes(cloudRecipes)
+      } else if (recipes.length > 0) {
+        await saveAllCloudRecipes(recipes)
+        previousRecipesRef.current = recipes
+      }
+
+      cloudReadyRef.current = true
+      setCloudStatus('synced')
+    } catch (error) {
+      console.error(
+        'Não foi possível iniciar a sincronização com a cloud:',
+        error,
+      )
+
+      cloudReadyRef.current = false
+      setCloudStatus('offline')
+      setCloudError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível ligar ao Supabase.',
+      )
+    }
+  }, [recipes, setRecipes])
+
+  useEffect(() => {
+    if (cloudInitializedRef.current) {
+      return
+    }
+
+    cloudInitializedRef.current = true
+    loadRecipesFromCloud()
+  }, [loadRecipesFromCloud])
+
+  useEffect(() => {
+    if (!cloudReadyRef.current) {
+      previousRecipesRef.current = recipes
+      return
+    }
+
+    if (skipNextCloudSyncRef.current) {
+      skipNextCloudSyncRef.current = false
+      previousRecipesRef.current = recipes
+      return
+    }
+
+    const previousRecipes = previousRecipesRef.current
+    const currentRecipeIds = new Set(
+      recipes.map((recipe) => recipe.id),
     )
 
-  const [production, setProduction] =
-    usePersistedState(
-      STORAGE_KEYS.production,
-      [],
+    const deletedRecipes = previousRecipes.filter(
+      (recipe) => !currentRecipeIds.has(recipe.id),
     )
+
+    previousRecipesRef.current = recipes
+
+    setCloudStatus('syncing')
+    setCloudError('')
+
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current)
+    }
+
+    syncTimerRef.current = window.setTimeout(async () => {
+      try {
+        await Promise.all(
+          deletedRecipes.map((recipe) =>
+            deleteCloudRecipe(recipe.id),
+          ),
+        )
+
+        await saveAllCloudRecipes(recipes)
+
+        setCloudStatus('synced')
+      } catch (error) {
+        console.error(
+          'Não foi possível sincronizar as fichas:',
+          error,
+        )
+
+        setCloudStatus('offline')
+        setCloudError(
+          error instanceof Error
+            ? error.message
+            : 'Não foi possível sincronizar as fichas.',
+        )
+      }
+    }, 1200)
+
+    return () => {
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current)
+      }
+    }
+  }, [recipes])
+
+  async function refreshRecipesFromCloud() {
+    setCloudStatus('loading')
+    setCloudError('')
+
+    try {
+      const cloudRecipes = await fetchCloudRecipes()
+
+      skipNextCloudSyncRef.current = true
+      previousRecipesRef.current = cloudRecipes
+      setRecipes(cloudRecipes)
+
+      cloudReadyRef.current = true
+      setCloudStatus('synced')
+
+      return cloudRecipes
+    } catch (error) {
+      console.error(
+        'Não foi possível atualizar as fichas da cloud:',
+        error,
+      )
+
+      setCloudStatus('offline')
+      setCloudError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível atualizar as fichas.',
+      )
+
+      throw error
+    }
+  }
 
   function exportData() {
     const backup = {
       application: 'FTConfeção',
-      version: '1.1',
+      version: '2.0',
       exportedAt: new Date().toISOString(),
       ingredients,
       recipes,
@@ -247,23 +400,17 @@ export function AppProvider({ children }) {
       production,
     }
 
-    const fileContent = JSON.stringify(
-      backup,
-      null,
-      2,
-    )
+    const fileContent = JSON.stringify(backup, null, 2)
 
     const blob = new Blob([fileContent], {
       type: 'application/json;charset=utf-8',
     })
 
     const fileUrl = URL.createObjectURL(blob)
-    const downloadLink =
-      document.createElement('a')
+    const downloadLink = document.createElement('a')
 
     downloadLink.href = fileUrl
-    downloadLink.download =
-      createBackupFilename()
+    downloadLink.download = createBackupFilename()
 
     document.body.appendChild(downloadLink)
     downloadLink.click()
@@ -286,11 +433,7 @@ export function AppProvider({ children }) {
       )
     }
 
-    if (
-      !file.name
-        .toLowerCase()
-        .endsWith('.json')
-    ) {
+    if (!file.name.toLowerCase().endsWith('.json')) {
       throw new Error(
         'Selecione um ficheiro de backup no formato JSON.',
       )
@@ -321,14 +464,11 @@ export function AppProvider({ children }) {
     setProduction(importedProduction)
 
     return {
-      ingredients:
-        parsedData.ingredients.length,
+      ingredients: parsedData.ingredients.length,
       recipes: parsedData.recipes.length,
       valences: parsedData.valences.length,
-      production:
-        importedProduction.length,
-      exportedAt:
-        parsedData.exportedAt || null,
+      production: importedProduction.length,
+      exportedAt: parsedData.exportedAt || null,
     }
   }
 
@@ -344,12 +484,17 @@ export function AppProvider({ children }) {
       setProduction,
       exportData,
       importData,
+      cloudStatus,
+      cloudError,
+      refreshRecipesFromCloud,
     }),
     [
       ingredients,
       recipes,
       valences,
       production,
+      cloudStatus,
+      cloudError,
     ],
   )
 
