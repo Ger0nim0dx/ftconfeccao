@@ -4,10 +4,14 @@ import {
   BookOpen,
   Boxes,
   ClipboardList,
+  Cloud,
+  CloudOff,
   DatabaseBackup,
   Menu,
+  RefreshCw,
   X,
 } from 'lucide-react'
+import { useApp } from '../context/AppContext'
 
 const links = [
   ['/fichas-tecnicas', 'Fichas técnicas', BookOpen],
@@ -17,6 +21,27 @@ const links = [
 
 export default function Layout() {
   const [open, setOpen] = useState(false)
+
+  const {
+    cloudStatus,
+    cloudError,
+    refreshRecipesFromCloud,
+  } = useApp()
+
+  async function handleRefreshCloud() {
+    if (
+      cloudStatus === 'loading' ||
+      cloudStatus === 'syncing'
+    ) {
+      return
+    }
+
+    try {
+      await refreshRecipesFromCloud()
+    } catch {
+      // O erro já é tratado e apresentado pelo AppContext.
+    }
+  }
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[250px_1fr]">
@@ -41,7 +66,9 @@ export default function Layout() {
             </div>
 
             <div>
-              <p className="font-bold">Fichas Técnicas</p>
+              <p className="font-bold">
+                Fichas Técnicas
+              </p>
 
               <p className="text-xs text-emerald-200">
                 Cozinha institucional
@@ -81,24 +108,41 @@ export default function Layout() {
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex items-center gap-4 border-b border-emerald-100 bg-white/90 px-4 py-3 backdrop-blur lg:px-8">
-          <button
-            type="button"
-            aria-label="Abrir menu"
-            className="btn-secondary lg:hidden"
-            onClick={() => setOpen(true)}
-          >
-            <Menu size={20} />
-          </button>
+        <header className="sticky top-0 z-20 border-b border-emerald-100 bg-white/90 px-4 py-3 backdrop-blur lg:px-8">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              aria-label="Abrir menu"
+              className="btn-secondary lg:hidden"
+              onClick={() => setOpen(true)}
+            >
+              <Menu size={20} />
+            </button>
 
-          <div>
-            <p className="text-sm text-slate-500">
-              Ferramenta simples de criação e impressão
-            </p>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-slate-500">
+                Ferramenta simples de criação e impressão
+              </p>
 
-            <h1 className="font-bold text-emerald-950">
-              Fichas técnicas de confeção
-            </h1>
+              <h1 className="truncate font-bold text-emerald-950">
+                Fichas técnicas de confeção
+              </h1>
+            </div>
+
+            <CloudStatus
+              status={cloudStatus}
+              error={cloudError}
+              onRefresh={handleRefreshCloud}
+            />
+          </div>
+
+          <div className="mt-3 md:hidden">
+            <CloudStatus
+              status={cloudStatus}
+              error={cloudError}
+              onRefresh={handleRefreshCloud}
+              mobile
+            />
           </div>
         </header>
 
@@ -107,5 +151,73 @@ export default function Layout() {
         </main>
       </div>
     </div>
+  )
+}
+
+function CloudStatus({
+  status,
+  error,
+  onRefresh,
+  mobile = false,
+}) {
+  const commonClasses = mobile
+    ? 'flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold'
+    : 'hidden items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold md:flex'
+
+  if (status === 'synced') {
+    return (
+      <button
+        type="button"
+        onClick={onRefresh}
+        title="Clique para atualizar as fichas a partir da cloud"
+        className={`${commonClasses} bg-emerald-100 text-emerald-800 transition hover:bg-emerald-200`}
+      >
+        <Cloud size={16} />
+        Sincronizado
+      </button>
+    )
+  }
+
+  if (status === 'syncing') {
+    return (
+      <div
+        className={`${commonClasses} bg-amber-100 text-amber-800`}
+      >
+        <RefreshCw
+          size={16}
+          className="animate-spin"
+        />
+        A sincronizar…
+      </div>
+    )
+  }
+
+  if (status === 'loading') {
+    return (
+      <div
+        className={`${commonClasses} bg-sky-100 text-sky-800`}
+      >
+        <RefreshCw
+          size={16}
+          className="animate-spin"
+        />
+        A carregar…
+      </div>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onRefresh}
+      title={
+        error ||
+        'Sem ligação à cloud. Clique para tentar novamente.'
+      }
+      className={`${commonClasses} bg-red-100 text-red-800 transition hover:bg-red-200`}
+    >
+      <CloudOff size={16} />
+      Sem ligação
+    </button>
   )
 }
