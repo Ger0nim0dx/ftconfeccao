@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArchiveRestore,
   ChevronLeft,
@@ -19,6 +19,12 @@ import {
 import PageHeader from '../components/PageHeader'
 import { useApp } from '../context/AppContext'
 import { euro } from '../utils/calculations'
+import {
+  fetchCloudIngredients,
+  saveCloudIngredient,
+  saveAllCloudIngredients,
+  deleteCloudIngredient,
+} from '../lib/ingredientCloud'
 
 const categories = [
   'Todas',
@@ -147,6 +153,31 @@ export default function Ingredients() {
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(emptyIngredient)
   const [errors, setErrors] = useState({})
+  useEffect(() => {
+    let cancelled = false
+  
+    async function loadIngredients() {
+      try {
+        const cloudIngredients = await fetchCloudIngredients()
+  
+        if (cancelled) return
+  
+        if (cloudIngredients.length > 0) {
+          setIngredients(cloudIngredients)
+        } else if (ingredients.length > 0) {
+          await saveAllCloudIngredients(ingredients)
+        }
+      } catch (err) {
+        console.error('Erro ao sincronizar ingredientes:', err)
+      }
+    }
+  
+    loadIngredients()
+  
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const stats = useMemo(() => {
     const total = ingredients.length
@@ -326,13 +357,13 @@ export default function Ingredients() {
     return Object.keys(newErrors).length === 0
   }
 
-  function saveIngredient(event) {
+  async function saveIngredient(event) {
     event.preventDefault()
-
+  
     if (!validateForm()) return
-
+  
     const now = new Date().toISOString()
-
+  
     const ingredientData = {
       name: form.name.trim(),
       category: form.category,
@@ -347,32 +378,50 @@ export default function Ingredients() {
       notes: form.notes.trim(),
       updatedAt: now,
     }
-
+  
+    let ingredientToSave
+  
     if (editingId) {
-      setIngredients((current) =>
-        current.map((ingredient) =>
-          ingredient.id === editingId
-            ? {
-                ...ingredient,
-                ...ingredientData,
-              }
-            : ingredient,
-        ),
+      const existingIngredient = ingredients.find(
+        (ingredient) => ingredient.id === editingId,
       )
+  
+      ingredientToSave = {
+        ...existingIngredient,
+        ...ingredientData,
+      }
     } else {
-      setIngredients((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          ...ingredientData,
-          system: false,
-          createdAt: now,
-        },
-      ])
+      ingredientToSave = {
+        id: crypto.randomUUID(),
+        ...ingredientData,
+        system: false,
+        createdAt: now,
+      }
     }
-
-    closeModal()
+  
+    try {
+      await saveCloudIngredient(ingredientToSave)
+  
+      setIngredients((current) =>
+        editingId
+          ? current.map((ingredient) =>
+              ingredient.id === editingId
+                ? ingredientToSave
+                : ingredient,
+            )
+          : [...current, ingredientToSave],
+      )
+  
+      closeModal()
+    } catch (error) {
+      console.error('Erro ao guardar ingrediente:', error)
+  
+      window.alert(
+        'Não foi possível guardar o ingrediente. Verifique a ligação e tente novamente.',
+      )
+    }
   }
+
 
   function duplicateIngredient(ingredient) {
     const baseName = `${ingredient.name} (cópia)`
